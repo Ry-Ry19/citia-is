@@ -24,10 +24,12 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from database import (
+    AuditPage,
     DashboardData,
     ReportDetail,
     ReportPage,
     ReportSummary,
+    StaffListEntry,
 )
 
 # A reference number as the database writes it, e.g. CITS-000021.
@@ -150,6 +152,35 @@ class ReportDetailResponse(BaseModel):
     ai: AiDetail | None
     # Newest first. Decisions are never changed or removed, only added.
     reviews: list[ReviewItem]
+
+
+class AuditItem(BaseModel):
+    reference_number: str
+    decision: str
+    rejection_reason: str | None
+    staff_notes: str | None
+    reviewed_at: datetime
+    reviewer_id: str
+    reviewer_name: str
+
+
+class AuditResponse(BaseModel):
+    items: list[AuditItem]
+    total: int
+    limit: int
+    offset: int
+
+
+class StaffMemberItem(BaseModel):
+    id: str
+    full_name: str
+    role: str
+    account_status: str
+    created_at: datetime
+
+
+class StaffListResponse(BaseModel):
+    items: list[StaffMemberItem]
 
 
 class StatusCounts(BaseModel):
@@ -292,6 +323,41 @@ def dashboard_response(data: DashboardData) -> DashboardResponse:
             )
             for review in data.recent_reviews
         ],
+    )
+
+
+def audit_response(page: AuditPage, limit: int, offset: int) -> AuditResponse:
+    return AuditResponse(
+        items=[
+            AuditItem(
+                reference_number=entry.reference_number,
+                decision=entry.decision,
+                rejection_reason=entry.rejection_reason,
+                staff_notes=entry.staff_notes,
+                reviewed_at=entry.reviewed_at,
+                reviewer_id=str(entry.reviewer_id),
+                reviewer_name=entry.reviewer_name,
+            )
+            for entry in page.items
+        ],
+        total=page.total,
+        limit=limit,
+        offset=offset,
+    )
+
+
+def staff_list_response(staff: list[StaffListEntry]) -> StaffListResponse:
+    return StaffListResponse(
+        items=[
+            StaffMemberItem(
+                id=str(member.id),
+                full_name=member.full_name,
+                role=member.role,
+                account_status=member.account_status,
+                created_at=member.created_at,
+            )
+            for member in staff
+        ]
     )
 
 
