@@ -290,3 +290,75 @@ export function toDashboardSummary(raw: unknown): DashboardSummary {
       : [],
   };
 }
+
+// ── Audit log and staff list (Stage 16) ────────────────────────────────────
+
+export interface AuditEntry {
+  referenceNumber: string;
+  decision: ReportStatus;
+  rejectionReason: string | null;
+  staffNotes: string | null;
+  reviewedAt: string;
+  reviewerId: string;
+  reviewerName: string;
+}
+
+export interface AuditPage {
+  items: AuditEntry[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export type StaffRole = "administrator" | "cenro_staff";
+
+export const ROLE_LABEL: Record<StaffRole, string> = {
+  administrator: "Administrator",
+  cenro_staff: "CENRO Staff",
+};
+
+export interface StaffMemberRow {
+  id: string;
+  fullName: string;
+  role: StaffRole;
+  active: boolean;
+  addedOn: string;
+}
+
+export function toAuditPage(raw: unknown): AuditPage {
+  const r = (raw ?? {}) as Json;
+  return {
+    items: Array.isArray(r.items)
+      ? r.items.map((entry) => {
+          const v = (entry ?? {}) as Json;
+          return {
+            referenceNumber: str(v.reference_number) ?? "",
+            decision: statusLabel(v.decision),
+            rejectionReason: str(v.rejection_reason),
+            staffNotes: str(v.staff_notes),
+            reviewedAt: formatDate(str(v.reviewed_at)),
+            reviewerId: str(v.reviewer_id) ?? "",
+            reviewerName: str(v.reviewer_name) ?? "CENRO staff",
+          };
+        })
+      : [],
+    total: num(r.total) ?? 0,
+    limit: num(r.limit) ?? 50,
+    offset: num(r.offset) ?? 0,
+  };
+}
+
+export function toStaffList(raw: unknown): StaffMemberRow[] {
+  const r = (raw ?? {}) as Json;
+  if (!Array.isArray(r.items)) return [];
+  return r.items.map((entry) => {
+    const s = (entry ?? {}) as Json;
+    return {
+      id: str(s.id) ?? "",
+      fullName: str(s.full_name) ?? "",
+      role: s.role === "administrator" ? "administrator" : "cenro_staff",
+      active: s.account_status === "active",
+      addedOn: formatDate(str(s.created_at)),
+    };
+  });
+}

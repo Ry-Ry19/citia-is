@@ -15,6 +15,8 @@ import logging
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from datetime import date
+from uuid import UUID
 from pathlib import Path
 from typing import Literal
 
@@ -36,6 +38,7 @@ from database import (
     Database,
     DatabaseSetupError,
     DatabaseStatus,
+    AuditFilters,
     DatabaseUnavailable,
     NewReview,
     ReportFilters,
@@ -49,6 +52,10 @@ from images import decode_upload_image
 from reports import ReportResponse, parse_submission, submit_report
 from staff_reports import (
     REFERENCE_PATTERN,
+    AuditResponse,
+    StaffListResponse,
+    audit_response,
+    staff_list_response,
     DashboardResponse,
     ReportDetailResponse,
     ReportListResponse,
@@ -618,6 +625,50 @@ def create_app(
         if report is None:
             raise report_not_found()
         return detail_response(report)
+
+    # ── Staff: audit log and staff list (Stage 16). Read only. ──────────
+
+    @app.get("/staff/reviews", response_model=AuditResponse)
+    def staff_audit_log(
+        request: Request,
+        reviewer: UUID | None = None,
+        decision: Literal["verified", "rejected"] | None = None,
+        date_from: date | None = Query(default=None, alias="from"),
+        date_to: date | None = Query(default=None, alias="to"),
+        limit: int = Query(default=50, ge=1, le=200),
+        offset: int = Query(default=0, ge=0, le=1_000_000),
+        context: StaffContext = Depends(require_staff),
+    ) -> AuditResponse:
+        """Every review decision across all reports, newest first."""
+        if date_from and date_to and date_from > date_to:
+            raise ApiError(422, "invalid_date_range", "The start date must be on or before the end date.")
+        filters = AuditFilters(
+            reviewer_id=reviewer,
+            decision=decision,
+            date_from=date_from,
+            date_to=date_to,
+            limit=limit,
+            offset=offset,
+        )
+        try:
+            page = request.app.state.database.list_reviews(filters)
+        except DatabaseUnavailable:
+            raise reports_unavailable() from None
+        return audit_response(page, limit, offset)
+
+    @app.get("/staff/members", response_model=StaffListResponse)
+    def staff_members(
+        request: Request,
+        context: StaffContext = Depends(require_staff),
+    ) -> StaffListResponse:
+        """The staff list. Administrators only."""
+        if context.staff.role != "administrator":
+            raise ApiError(403, "administrators_only", "Only administrators can see the staff list.")
+        try:
+            staff = request.app.state.database.list_staff()
+        except DatabaseUnavailable:
+            raise reports_unavailable() from None
+        return staff_list_response(staff)
 
     @app.get("/staff/dashboard", response_model=DashboardResponse)
     def staff_dashboard(

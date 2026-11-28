@@ -206,6 +206,16 @@ be reached the answer is 503, never an empty list.
   decision is added on top, so the history shows both.
 - The reply (201) is the report as it now stands, with its history.
 
+### Audit log and staff list
+
+| Endpoint | Returns | Who |
+| --- | --- | --- |
+| `GET /staff/reviews` | Every review decision, newest first, with who made it. Options: `reviewer` (staff id), `decision`, `from` and `to` (dates, whole days in Philippine time), `limit`, `offset`. | All staff |
+| `GET /staff/members` | The staff list: name, role, active or disabled, date added. No emails (they are kept in Supabase Auth). | Administrators only (403 otherwise) |
+
+Both are read only. Staff accounts are added and disabled in the Supabase
+Dashboard; see `docs/ADMIN_AUTH_SETUP.md`.
+
 ## Dependencies
 
 | File | Contains |

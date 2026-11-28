@@ -44,6 +44,8 @@ interface NavItem {
   icon: typeof LayoutDashboard;
   /** Set only on routes that exist. Absent or false means "not yet developed". */
   available?: boolean;
+  /** Shown only to administrators. The page itself also checks. */
+  administratorsOnly?: boolean;
 }
 
 interface NavGroup {
@@ -98,13 +100,14 @@ export const ADMIN_NAV_GROUPS: NavGroup[] = [
         label: "User Management",
         href: "/admin/users",
         icon: Users,
-        available: false,
+        available: true,
+        administratorsOnly: true,
       },
       {
         label: "Audit Log",
         href: "/admin/audit",
         icon: ScrollText,
-        available: false,
+        available: true,
       },
     ],
   },
@@ -195,7 +198,14 @@ function AdminSidebarNav({ onNavigate, staff }: AdminSidebarNavProps) {
         aria-label="Admin sections"
         className="flex-1 overflow-y-auto px-3 pb-4"
       >
-        {ADMIN_NAV_GROUPS.map((group) => (
+        {ADMIN_NAV_GROUPS.map((group) => ({
+          ...group,
+          items: group.items.filter(
+            (item) => !item.administratorsOnly || staff?.role === "administrator"
+          ),
+        }))
+          .filter((group) => group.items.length > 0)
+          .map((group) => (
           <div key={group.label} className="mb-4 last:mb-0">
             <p className="px-3 pb-1.5 text-sm font-bold text-muted-foreground">
               {group.label}

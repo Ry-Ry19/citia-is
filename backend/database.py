@@ -22,7 +22,7 @@
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import partial
 from typing import Any, Literal, Protocol
@@ -198,6 +198,33 @@ INSERT_REVIEW = """
     from citia.sighting_reports r
     where r.reference_number = %s
     returning id
+"""
+
+# ── Staff reads (Stage 16). All SELECT. ────────────────────────────────────
+#
+# The audit log: every review decision across all reports, with who made
+# it. The WHERE clause is built from fixed pieces; values are parameters.
+AUDIT_FROM = """
+    from citia.report_reviews v
+    join citia.sighting_reports r on r.id = v.report_id
+    join citia.staff_profiles s on s.id = v.reviewed_by
+"""
+AUDIT_COLUMNS = """
+    r.reference_number, v.decision, v.rejection_reason, v.staff_notes,
+    v.reviewed_at, s.id, s.full_name
+"""
+AUDIT_FILTER_REVIEWER = "v.reviewed_by = %s"
+AUDIT_FILTER_DECISION = "v.decision = %s"
+# Dates are whole days in Philippine time (UTC+8, no daylight saving).
+AUDIT_FILTER_FROM = "v.reviewed_at >= (%s::date)::timestamp at time zone 'Asia/Manila'"
+AUDIT_FILTER_BEFORE = "v.reviewed_at < (%s::date)::timestamp at time zone 'Asia/Manila'"
+
+# The staff list. No email: emails live in Supabase Auth, which the API's
+# database role cannot read.
+LIST_STAFF = """
+    select id, full_name, role, account_status, created_at
+    from citia.staff_profiles
+    order by account_status, full_name
 """
 
 # How many recent reports and recent reviews the dashboard shows.
@@ -424,6 +451,64 @@ def report_filter_sql(filters: ReportFilters) -> tuple[str, list[Any]]:
     return where, values
 
 
+@dataclass(frozen=True)
+class AuditFilters:
+    reviewer_id: UUID | None = None
+    decision: str | None = None
+    date_from: date | None = None
+    # Inclusive: decisions made on this day are included.
+    date_to: date | None = None
+    limit: int = 50
+    offset: int = 0
+
+
+@dataclass(frozen=True)
+class AuditEntry:
+    reference_number: str
+    decision: str
+    rejection_reason: str | None
+    staff_notes: str | None
+    reviewed_at: datetime
+    reviewer_id: UUID
+    reviewer_name: str
+
+
+@dataclass(frozen=True)
+class AuditPage:
+    items: list[AuditEntry]
+    total: int
+
+
+@dataclass(frozen=True)
+class StaffListEntry:
+    id: UUID
+    full_name: str
+    role: str
+    account_status: str
+    created_at: datetime
+
+
+def audit_filter_sql(filters: AuditFilters) -> tuple[str, list[Any]]:
+    """The WHERE clause for an audit-log request, and the values it needs."""
+    conditions: list[str] = []
+    values: list[Any] = []
+    if filters.reviewer_id is not None:
+        conditions.append(AUDIT_FILTER_REVIEWER)
+        values.append(filters.reviewer_id)
+    if filters.decision is not None:
+        conditions.append(AUDIT_FILTER_DECISION)
+        values.append(filters.decision)
+    if filters.date_from is not None:
+        conditions.append(AUDIT_FILTER_FROM)
+        values.append(filters.date_from.isoformat())
+    if filters.date_to is not None:
+        # Up to the START of the next day, so the whole last day counts.
+        conditions.append(AUDIT_FILTER_BEFORE)
+        values.append((filters.date_to + timedelta(days=1)).isoformat())
+    where = f"where {' and '.join(conditions)}" if conditions else ""
+    return where, values
+
+
 class Database(Protocol):
     """What the API needs from the database — the real pool or a test fake."""
 
@@ -446,6 +531,10 @@ class Database(Protocol):
     def dashboard(self) -> DashboardData: ...
 
     def add_review(self, review: "NewReview") -> bool: ...
+
+    def list_reviews(self, filters: AuditFilters) -> AuditPage: ...
+
+    def list_staff(self) -> list[StaffListEntry]: ...
 
 
 def connection_options(settings: Settings) -> dict[str, Any]:
@@ -682,6 +771,29 @@ class PooledDatabase:
             )
             raise ReviewNotSaved from None
         return row is not None
+
+    def list_reviews(self, filters: AuditFilters) -> AuditPage:
+        """One page of the audit log, newest first, and the total."""
+        where, values = audit_filter_sql(filters)
+        try:
+            with self._pool.connection() as conn:
+                total = conn.execute(f"select count(*) {AUDIT_FROM} {where}", values).fetchone()[0]
+                rows = conn.execute(
+                    f"select {AUDIT_COLUMNS} {AUDIT_FROM} {where}"
+                    " order by v.reviewed_at desc, v.id desc limit %s offset %s",
+                    [*values, filters.limit, filters.offset],
+                ).fetchall()
+        except psycopg.Error as exc:
+            raise database_failure(exc) from None
+        return AuditPage(items=[AuditEntry(*row) for row in rows], total=total)
+
+    def list_staff(self) -> list[StaffListEntry]:
+        try:
+            with self._pool.connection() as conn:
+                rows = conn.execute(LIST_STAFF).fetchall()
+        except psycopg.Error as exc:
+            raise database_failure(exc) from None
+        return [StaffListEntry(*row) for row in rows]
 
     def close(self) -> None:
         self._pool.close()

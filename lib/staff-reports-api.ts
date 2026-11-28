@@ -15,6 +15,10 @@
 
 import {
   toAdminReportDetail,
+  toAuditPage,
+  toStaffList,
+  type AuditPage,
+  type StaffMemberRow,
   toDashboardSummary,
   toReportPage,
   type AdminReportDetail,
@@ -176,4 +180,33 @@ export async function getReportPhoto(
 ): Promise<Response | null> {
   if (!REFERENCE_PATTERN.test(reference)) return null;
   return request(accessToken, `/staff/reports/${reference}/photo`);
+}
+
+export interface AuditQuery {
+  reviewerId?: string;
+  decision?: "verified" | "rejected";
+  /** YYYY-MM-DD, whole days in Philippine time. */
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+}
+
+export function getAuditLog(
+  accessToken: string,
+  query: AuditQuery = {}
+): Promise<ApiResult<AuditPage>> {
+  const params = new URLSearchParams();
+  if (query.reviewerId) params.set("reviewer", query.reviewerId);
+  if (query.decision) params.set("decision", query.decision);
+  if (query.from) params.set("from", query.from);
+  if (query.to) params.set("to", query.to);
+  params.set("limit", String(query.limit ?? 50));
+  params.set("offset", String(query.offset ?? 0));
+  return getJson(accessToken, `/staff/reviews?${params}`, toAuditPage);
+}
+
+/** Administrators only; anyone else gets problem "refused". */
+export function listStaffMembers(accessToken: string): Promise<ApiResult<StaffMemberRow[]>> {
+  return getJson(accessToken, "/staff/members", toStaffList);
 }
