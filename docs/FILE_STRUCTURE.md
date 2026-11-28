@@ -52,9 +52,12 @@ components/
 
 
 docs/
-├─ DEVELOPMENT_PLAN.md
+├─ ADMIN_AUTH_SETUP.md
+├─ ARCHITECTURE.md
 ├─ FILE_STRUCTURE.md
-└─ GLOBALCSS_LEARNING_NOTES.md
+├─ MAP_SETUP_CHECKLIST.md
+├─ MODEL_TRAINING.md
+└─ SOURCES.md
 
 features/
 ├─ alerts/

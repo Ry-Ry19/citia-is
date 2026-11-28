@@ -57,3 +57,21 @@ backend/runs/
 
 # uploaded images are never committed
 backend/uploads/
+
+# AI assistant and editor tool files (kept on this computer only)
+.agents/
+.claude/
+.hormachuelos/
+.mcp.json
+.vscode/
+skills-lock.json
+AGENTS.md
+
+# personal notes, plans and learning notes (kept on this computer only)
+docs/CITIA-IS_PROJECT_CONTEXT
+docs/FrontEnd_ToBeChange
+docs/BACKEND_HANDOFF.md
+docs/PROGRESS.md
+docs/DEVELOPMENT_PLAN.md
+docs/GLOBALCSS_LEARNING_NOTES.md
+docs/ARCHITECTURE_LEARNING_NOTES.md

@@ -13,9 +13,12 @@
 #     or notes. Their reply shapes have no such fields.
 #   - Only ReportDetailResponse has them, for one report at a time.
 #
-# WRITING: the only change staff can make is to ADD a review decision
-#   (ReviewRequest below). Earlier decisions are kept; a report's status
-#   is updated by the database itself when a decision is added.
+# WRITING: staff can only ADD records, never change or remove them:
+#   - a review decision (ReviewRequest). Earlier decisions are kept; a
+#     report's status is updated by the database itself.
+#   - a Management Recommendation status on a verified report
+#     (RecommendationRequest). The newest record for a recommendation is
+#     its current status.
 
 from datetime import datetime
 from decimal import Decimal
@@ -31,6 +34,7 @@ from database import (
     ReportSummary,
     StaffListEntry,
 )
+from recommendations import RecommendationKey, RecommendationStatus
 
 # A reference number as the database writes it, e.g. CITS-000021.
 REFERENCE_PATTERN = r"^CITS-\d{6,12}$"
@@ -77,6 +81,34 @@ class ReviewRequest(BaseModel):
             raise ValueError("A rejection needs a reason.")
         if self.decision == "verified" and self.rejection_reason is not None:
             raise ValueError("A rejection reason can only be given when rejecting.")
+        return self
+
+
+class RecommendationRequest(BaseModel):
+    """
+    A Management Recommendation status sent by a staff member. Only the
+    key is sent: the title is taken from the API's own list. Who recorded
+    it is taken from the verified sign-in token.
+    """
+
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    recommendation_key: RecommendationKey
+    status: RecommendationStatus
+    notes: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("notes")
+    @classmethod
+    def blank_means_not_given(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+    @model_validator(mode="after")
+    def withdrawal_needs_a_note(self) -> "RecommendationRequest":
+        if self.status == "withdrawn" and self.notes is None:
+            raise ValueError("Say why the recommendation is withdrawn.")
         return self
 
 
@@ -134,6 +166,15 @@ class ReviewItem(BaseModel):
     reviewer_name: str
 
 
+class RecommendationItem(BaseModel):
+    recommendation_key: str
+    title: str
+    status: str
+    notes: str | None
+    recorded_at: datetime
+    recorder_name: str
+
+
 class ReportDetailResponse(BaseModel):
     reference_number: str
     submitted_at: datetime
@@ -152,6 +193,8 @@ class ReportDetailResponse(BaseModel):
     ai: AiDetail | None
     # Newest first. Decisions are never changed or removed, only added.
     reviews: list[ReviewItem]
+    # Newest first. The newest record for each key is its current status.
+    recommendations: list[RecommendationItem]
 
 
 class AuditItem(BaseModel):
@@ -289,6 +332,17 @@ def detail_response(report: ReportDetail) -> ReportDetailResponse:
                 reviewer_name=review.reviewer_name,
             )
             for review in report.reviews
+        ],
+        recommendations=[
+            RecommendationItem(
+                recommendation_key=entry.recommendation_key,
+                title=entry.title,
+                status=entry.status,
+                notes=entry.notes,
+                recorded_at=entry.recorded_at,
+                recorder_name=entry.recorder_name,
+            )
+            for entry in report.recommendations
         ],
     )
 

@@ -206,6 +206,26 @@ be reached the answer is 503, never an empty list.
   decision is added on top, so the history shows both.
 - The reply (201) is the report as it now stands, with its history.
 
+### Recording a Management Recommendation — `POST /staff/reports/{reference}/recommendations`
+
+```json
+{ "recommendation_key": "rec-mah-01", "status": "in_progress", "notes": "Site visit on Monday." }
+```
+
+- `recommendation_key` is one of `rec-mah-01` to `rec-mah-04`, listed in
+  `recommendations.py`. The title saved with the record comes from that
+  list, never from the request.
+- `status` is `proposed`, `in_progress`, `completed` or `withdrawn`.
+  Withdrawing needs `notes` (the reason). `notes` is up to 2000
+  characters.
+- Only a **verified** report takes recommendations. Otherwise the reply is
+  409 `report_not_verified`.
+- A record is **added**, never changed; the newest record for a key is its
+  current status. Who recorded it comes from the sign-in token.
+- The reply (201) is the report, with `recommendations` (newest first).
+- **Provisional:** the list and the statuses still need CENRO's
+  confirmation.
+
 ### Audit log and staff list
 
 | Endpoint | Returns | Who |

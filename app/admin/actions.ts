@@ -30,7 +30,12 @@ import {
   type LoginState,
 } from "@/lib/admin-session";
 import { checkStaff } from "@/lib/staff-api";
-import { addReview } from "@/lib/staff-reports-api";
+import { addRecommendation, addReview } from "@/lib/staff-reports-api";
+import {
+  RECOMMENDATION_STATUSES,
+  type RecommendationKey,
+  type RecommendationStatus,
+} from "@/lib/admin-reports";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
 const GENERIC_ERROR = "That email address and password combination was not recognised.";
@@ -229,4 +234,69 @@ export async function recordReview(
   // Every screen that shows this report's status reads it fresh.
   revalidatePath("/admin", "layout");
   return { saved: decision };
+}
+
+// ── Recording a Management Recommendation status ───────────────────────────
+
+export interface RecommendationState {
+  error?: string;
+  /** Set when a status was recorded. */
+  saved?: RecommendationStatus;
+}
+
+const RECOMMENDATION_KEYS: RecommendationKey[] = [
+  "rec-mah-01",
+  "rec-mah-02",
+  "rec-mah-03",
+  "rec-mah-04",
+];
+const RECOMMENDATION_UNAVAILABLE =
+  "The recommendation could not be saved right now. Please try again.";
+
+/**
+ * Records the status of one Management Recommendation on a verified
+ * report. As with reviews, who recorded it comes from the signed-in staff
+ * member's token, and earlier records are kept.
+ */
+export async function recordRecommendation(
+  _previous: RecommendationState,
+  formData: FormData
+): Promise<RecommendationState> {
+  let session;
+  try {
+    session = await getCurrentStaffSession();
+  } catch (error) {
+    if (error instanceof StaffPortalUnavailableError) return { error: RECOMMENDATION_UNAVAILABLE };
+    throw error;
+  }
+  if (!session) redirect("/admin/login?notice=expired");
+
+  const reference = String(formData.get("reference") ?? "");
+  const key = String(formData.get("key") ?? "") as RecommendationKey;
+  const status = String(formData.get("status") ?? "") as RecommendationStatus;
+  const notes = String(formData.get("notes") ?? "").trim();
+  if (!RECOMMENDATION_KEYS.includes(key)) return { error: "Unknown recommendation." };
+  if (!RECOMMENDATION_STATUSES.includes(status)) return { error: "Choose a status." };
+  if (status === "withdrawn" && !notes) {
+    return { error: "Say why the recommendation is withdrawn." };
+  }
+  if (notes.length > 2000) return { error: "The notes are too long." };
+
+  const result = await addRecommendation(session.accessToken, reference, {
+    key,
+    status,
+    notes: notes || null,
+  });
+
+  if (!result.ok) {
+    if (result.problem === "refused") redirect("/admin/login?notice=expired");
+    if (result.problem === "not_found") return { error: "This report no longer exists." };
+    if (result.problem === "invalid") {
+      return { error: result.message ?? "The recommendation was not accepted." };
+    }
+    return { error: result.message ?? RECOMMENDATION_UNAVAILABLE };
+  }
+
+  revalidatePath("/admin", "layout");
+  return { saved: status };
 }

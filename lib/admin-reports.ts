@@ -84,6 +84,52 @@ export interface ReviewEntry {
   reviewerName: string;
 }
 
+// ── Management Recommendations ─────────────────────────────────────────────
+//
+// What CENRO staff can record against a VERIFIED Mahogany report. The keys
+// and titles match backend/recommendations.py and lib/species-data.ts.
+// PROVISIONAL: CENRO Iligan City has not yet confirmed the list or the
+// statuses.
+
+export type RecommendationKey = "rec-mah-01" | "rec-mah-02" | "rec-mah-03" | "rec-mah-04";
+export type RecommendationStatus = "proposed" | "in_progress" | "completed" | "withdrawn";
+
+export const RECOMMENDATION_STATUSES: RecommendationStatus[] = [
+  "proposed",
+  "in_progress",
+  "completed",
+  "withdrawn",
+];
+
+export const RECOMMENDATION_STATUS_LABEL: Record<RecommendationStatus, string> = {
+  proposed: "Proposed",
+  in_progress: "In progress",
+  completed: "Completed",
+  withdrawn: "Withdrawn",
+};
+
+export function recommendationStatusVariant(status: RecommendationStatus) {
+  if (status === "completed") return "success" as const;
+  if (status === "in_progress") return "warning" as const;
+  if (status === "withdrawn") return "destructive" as const;
+  return "neutral" as const;
+}
+
+export interface RecommendationEntry {
+  key: string;
+  title: string;
+  status: RecommendationStatus;
+  notes: string | null;
+  recordedAt: string;
+  recorderName: string;
+}
+
+function recommendationStatus(value: unknown): RecommendationStatus {
+  return RECOMMENDATION_STATUSES.includes(value as RecommendationStatus)
+    ? (value as RecommendationStatus)
+    : "proposed";
+}
+
 /** One report in full, for the review page. */
 export interface AdminReportDetail extends AdminReport {
   gpsAccuracyM: number | null;
@@ -99,6 +145,8 @@ export interface AdminReportDetail extends AdminReport {
   } | null;
   /** Newest first. */
   reviews: ReviewEntry[];
+  /** Newest first. The newest entry for a key is its current status. */
+  recommendations: RecommendationEntry[];
 }
 
 export interface AreaCounts {
@@ -234,6 +282,19 @@ export function toAdminReportDetail(raw: unknown): AdminReportDetail {
             staffNotes: str(v.staff_notes),
             reviewedAt: formatDate(str(v.reviewed_at)),
             reviewerName: str(v.reviewer_name) ?? "CENRO staff",
+          };
+        })
+      : [],
+    recommendations: Array.isArray(r.recommendations)
+      ? r.recommendations.map((entry) => {
+          const m = (entry ?? {}) as Json;
+          return {
+            key: str(m.recommendation_key) ?? "",
+            title: str(m.title) ?? "Recommendation",
+            status: recommendationStatus(m.status),
+            notes: str(m.notes),
+            recordedAt: formatDate(str(m.recorded_at)),
+            recorderName: str(m.recorder_name) ?? "CENRO staff",
           };
         })
       : [],
