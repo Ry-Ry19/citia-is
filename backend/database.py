@@ -21,7 +21,7 @@
 #   so moving to the transaction pooler later cannot break queries.
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from functools import partial
@@ -159,6 +159,15 @@ FIND_REPORT_REVIEWS = """
     order by v.reviewed_at desc, v.id desc
 """
 
+FIND_REPORT_RECOMMENDATIONS = """
+    select m.recommendation_key, m.title_snapshot, m.status, m.notes,
+           m.recorded_at, s.full_name
+    from citia.sighting_recommendations m
+    join citia.staff_profiles s on s.id = m.recorded_by
+    where m.report_id = %s
+    order by m.recorded_at desc, m.id desc
+"""
+
 FIND_REPORT_PHOTO = """
     select p.storage_path, p.mime_type
     from citia.sighting_reports r
@@ -198,6 +207,25 @@ INSERT_REVIEW = """
     from citia.sighting_reports r
     where r.reference_number = %s
     returning id
+"""
+
+# A Management Recommendation record is ADDED, never changed:
+# sighting_recommendations is append-only, and the newest row for a key is
+# its current status. It can only be added to a VERIFIED report; the check
+# is part of the same statement, so a report rejected a moment earlier
+# gets nothing. recorded_at is set by the database.
+INSERT_RECOMMENDATION = """
+    insert into citia.sighting_recommendations (
+      report_id, recommendation_key, title_snapshot, status, notes, recorded_by
+    )
+    select r.id, %s, %s, %s, %s, %s
+    from citia.sighting_reports r
+    where r.reference_number = %s and r.review_status = 'verified'
+    returning id
+"""
+
+FIND_REPORT_STATUS = """
+    select review_status from citia.sighting_reports where reference_number = %s
 """
 
 # ── Staff reads (Stage 16). All SELECT. ────────────────────────────────────
@@ -253,6 +281,41 @@ class DuplicateSubmission(Exception):
 
 class ReviewNotSaved(Exception):
     """The database refused a review. A bug, not a connection problem."""
+
+
+class RecommendationNotSaved(Exception):
+    """The database refused a recommendation record. A bug, not a
+    connection problem."""
+
+
+# What add_recommendation did: "saved", or why nothing was written.
+RecommendationOutcome = Literal["saved", "report_not_found", "report_not_verified"]
+
+
+@dataclass(frozen=True)
+class NewRecommendation:
+    """One Management Recommendation status, as a staff member recorded it."""
+
+    reference_number: str
+    recommendation_key: str
+    # From the API's own list (recommendations.py), never from the request.
+    title: str
+    status: str
+    notes: str | None
+    # Always the signed-in staff member, taken from their verified token.
+    recorded_by: UUID
+
+
+@dataclass(frozen=True)
+class RecommendationEntry:
+    """One record in a report's Management Recommendation history."""
+
+    recommendation_key: str
+    title: str
+    status: str
+    notes: str | None
+    recorded_at: datetime
+    recorder_name: str
 
 
 @dataclass(frozen=True)
@@ -396,6 +459,8 @@ class ReportDetail:
     ai_model_version: str | None
     ai_classified_at: datetime | None
     reviews: list[ReviewEntry]
+    # Newest first: every Management Recommendation status ever recorded.
+    recommendations: list[RecommendationEntry] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -531,6 +596,8 @@ class Database(Protocol):
     def dashboard(self) -> DashboardData: ...
 
     def add_review(self, review: "NewReview") -> bool: ...
+
+    def add_recommendation(self, record: NewRecommendation) -> RecommendationOutcome: ...
 
     def list_reviews(self, filters: AuditFilters) -> AuditPage: ...
 
@@ -710,11 +777,18 @@ class PooledDatabase:
                 if row is None:
                     return None
                 reviews = conn.execute(FIND_REPORT_REVIEWS, (row[0],)).fetchall()
+                recommendations = conn.execute(
+                    FIND_REPORT_RECOMMENDATIONS, (row[0],)
+                ).fetchall()
         except psycopg.Error as exc:
             raise database_failure(exc) from None
-        # row[0] is the report's internal id: used for the reviews query
+        # row[0] is the report's internal id: used for the history queries
         # above and not passed on.
-        return ReportDetail(*row[1:], reviews=[ReviewEntry(*review) for review in reviews])
+        return ReportDetail(
+            *row[1:],
+            reviews=[ReviewEntry(*review) for review in reviews],
+            recommendations=[RecommendationEntry(*entry) for entry in recommendations],
+        )
 
     def find_report_photo(self, reference_number: str) -> PhotoLocation | None:
         try:
@@ -771,6 +845,41 @@ class PooledDatabase:
             )
             raise ReviewNotSaved from None
         return row is not None
+
+    def add_recommendation(self, record: NewRecommendation) -> RecommendationOutcome:
+        """
+        Adds one Management Recommendation status to a verified report.
+        Nothing is written when the report does not exist or is not
+        verified; the outcome says which.
+        """
+        try:
+            with self._pool.connection() as conn:
+                row = conn.execute(
+                    INSERT_RECOMMENDATION,
+                    (
+                        record.recommendation_key,
+                        record.title,
+                        record.status,
+                        record.notes,
+                        record.recorded_by,
+                        record.reference_number,
+                    ),
+                ).fetchone()
+                if row is not None:
+                    return "saved"
+                status = conn.execute(FIND_REPORT_STATUS, (record.reference_number,)).fetchone()
+        except psycopg.OperationalError as exc:
+            raise database_failure(exc) from None
+        except psycopg.Error as exc:
+            # The type and the constraint only, never the row (it holds
+            # the staff notes).
+            logger.error(
+                "Database refused a recommendation (%s, constraint %s).",
+                type(exc).__name__,
+                exc.diag.constraint_name,
+            )
+            raise RecommendationNotSaved from None
+        return "report_not_found" if status is None else "report_not_verified"
 
     def list_reviews(self, filters: AuditFilters) -> AuditPage:
         """One page of the audit log, newest first, and the total."""

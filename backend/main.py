@@ -40,7 +40,9 @@ from database import (
     DatabaseStatus,
     AuditFilters,
     DatabaseUnavailable,
+    NewRecommendation,
     NewReview,
+    RecommendationNotSaved,
     ReportFilters,
     ReportNotSaved,
     ReviewNotSaved,
@@ -49,6 +51,7 @@ from database import (
 )
 from errors import ApiError, register_error_handlers
 from images import decode_upload_image
+from recommendations import RECOMMENDATIONS
 from reports import ReportResponse, parse_submission, submit_report
 from staff_reports import (
     REFERENCE_PATTERN,
@@ -58,6 +61,7 @@ from staff_reports import (
     staff_list_response,
     DashboardResponse,
     ReportDetailResponse,
+    RecommendationRequest,
     ReportListResponse,
     ReviewRequest,
     ReviewStatus,
@@ -621,6 +625,72 @@ def create_app(
                 503,
                 "review_saved_reload_failed",
                 "The decision was saved, but the report could not be reloaded. Refresh the page.",
+            ) from None
+        if report is None:
+            raise report_not_found()
+        return detail_response(report)
+
+    @app.post(
+        "/staff/reports/{reference}/recommendations",
+        response_model=ReportDetailResponse,
+        status_code=201,
+    )
+    def staff_add_recommendation(
+        request: Request,
+        record: RecommendationRequest,
+        reference: str = PathParam(pattern=REFERENCE_PATTERN),
+        context: StaffContext = Depends(require_staff),
+    ) -> ReportDetailResponse:
+        """
+        Records the status of one Management Recommendation on a VERIFIED
+        report and returns the report as it now stands. Earlier records
+        are kept; the newest one is the current status.
+        """
+        database = request.app.state.database
+        try:
+            outcome = database.add_recommendation(
+                NewRecommendation(
+                    reference_number=reference,
+                    recommendation_key=record.recommendation_key,
+                    title=RECOMMENDATIONS[record.recommendation_key],
+                    status=record.status,
+                    notes=record.notes,
+                    recorded_by=context.staff.id,
+                )
+            )
+        except DatabaseUnavailable:
+            raise ApiError(
+                503,
+                "recommendation_unavailable",
+                "The recommendation could not be saved right now. Please try again.",
+            ) from None
+        except RecommendationNotSaved:
+            raise ApiError(
+                500, "recommendation_not_saved", "The recommendation could not be saved. Please try again."
+            ) from None
+        if outcome == "report_not_found":
+            raise report_not_found()
+        if outcome == "report_not_verified":
+            raise ApiError(
+                409,
+                "report_not_verified",
+                "Recommendations can only be recorded on a verified report.",
+            )
+
+        logger.info(
+            "Staff %s recorded %s as %s on report %s.",
+            context.staff.id,
+            record.recommendation_key,
+            record.status,
+            reference,
+        )
+        try:
+            report = database.find_report_detail(reference)
+        except DatabaseUnavailable:
+            raise ApiError(
+                503,
+                "recommendation_saved_reload_failed",
+                "The recommendation was saved, but the report could not be reloaded. Refresh the page.",
             ) from None
         if report is None:
             raise report_not_found()

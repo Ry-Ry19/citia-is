@@ -2,7 +2,8 @@
 //
 // WHAT: The requests the Next.js server makes to the CITIA-IS API for the
 //   CENRO admin screens: the dashboard, the reports list, one report, a
-//   report's photo, and recording a review.
+//   report's photo, recording a review, and recording a Management
+//   Recommendation status.
 //
 // SERVER ONLY: every function takes the staff member's access token,
 //   which exists only on the server (see getCurrentStaffSession). Import
@@ -23,6 +24,8 @@ import {
   toReportPage,
   type AdminReportDetail,
   type DashboardSummary,
+  type RecommendationKey,
+  type RecommendationStatus,
   type ReportPage,
   type StatusCode,
   type StudyAreaCode,
@@ -50,7 +53,9 @@ function apiBase(): string | null {
 function problemFor(status: number): ApiProblem {
   if (status === 401 || status === 403) return "refused";
   if (status === 404) return "not_found";
-  if (status === 400 || status === 422) return "invalid";
+  // 409: the request is fine but the report is in the wrong state
+  // (e.g. a recommendation on a report that is not verified).
+  if (status === 400 || status === 409 || status === 422) return "invalid";
   return "unavailable";
 }
 
@@ -169,6 +174,40 @@ export async function addReview(
     return { ok: true, data: toAdminReportDetail(await response.json()) };
   } catch {
     // The decision was saved; only the reply could not be read.
+    return { ok: true, data: null };
+  }
+}
+
+export interface RecommendationInput {
+  key: RecommendationKey;
+  status: RecommendationStatus;
+  notes: string | null;
+}
+
+/** Records one Management Recommendation status on a verified report. */
+export async function addRecommendation(
+  accessToken: string,
+  reference: string,
+  record: RecommendationInput
+): Promise<ApiResult<AdminReportDetail | null>> {
+  if (!REFERENCE_PATTERN.test(reference)) return { ok: false, problem: "not_found" };
+  const response = await request(accessToken, `/staff/reports/${reference}/recommendations`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      recommendation_key: record.key,
+      status: record.status,
+      notes: record.notes,
+    }),
+  });
+  if (!response) return { ok: false, problem: "unavailable" };
+  if (!response.ok) {
+    return { ok: false, problem: problemFor(response.status), message: await apiMessage(response) };
+  }
+  try {
+    return { ok: true, data: toAdminReportDetail(await response.json()) };
+  } catch {
+    // The record was saved; only the reply could not be read.
     return { ok: true, data: null };
   }
 }

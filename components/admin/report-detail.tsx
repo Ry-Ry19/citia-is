@@ -14,6 +14,8 @@
 //          place, so the photo stays visible.
 //       5. The review history, newest first. A new decision is added on
 //          top; earlier ones are never changed or removed.
+//   - Below, full width: Management Recommendations, recorded once the
+//     report is verified (report-recommendations.tsx).
 //
 // DATA: `report` comes from the CITIA-IS API, loaded on the server by
 //   app/admin/reports/[id]/page.tsx. The decision is sent by the
@@ -38,6 +40,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { StatusBadge } from "@/components/common/status-badge";
+import { ReportRecommendations } from "@/components/admin/report-recommendations";
 import { recordReview, type ReviewState } from "@/app/admin/actions";
 import { statusVariant, type AdminReportDetail } from "@/lib/admin-reports";
 import { cn } from "@/lib/utils";
@@ -449,6 +452,13 @@ export function ReportDetail({ report }: { report: AdminReportDetail }) {
           </section>
         </div>
       </div>
+
+      {/* ── What CENRO is doing about it (verified reports) ─────── */}
+      <ReportRecommendations
+        reference={report.referenceNumber}
+        verified={report.reviewStatus === "Verified"}
+        history={report.recommendations}
+      />
 
       {/* ── Larger photo ────────────────────────────────────── */}
       <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>

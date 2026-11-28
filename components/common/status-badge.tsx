@@ -14,7 +14,7 @@
 //   is readable in both themes. The status colour is carried by the
 //   dot beside it. (Amber text on a pale background was too faint.)
 
-type BadgeVariant = "destructive" | "success" | "warning";
+export type BadgeVariant = "destructive" | "success" | "warning" | "neutral";
 
 interface StatusBadgeProps {
   label: string;
@@ -25,6 +25,7 @@ const dotClasses: Record<BadgeVariant, string> = {
   destructive: "bg-destructive",
   success: "bg-success",
   warning: "bg-warning",
+  neutral: "bg-muted-foreground",
 };
 
 export function StatusBadge({ label, variant }: StatusBadgeProps) {
