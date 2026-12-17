@@ -49,7 +49,17 @@ def decode_upload_image(data: bytes, max_pixels: int) -> Image.Image:
     try:
         # Reads only the header: format and size, not the pixels.
         image = Image.open(io.BytesIO(data))
-    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError):
+    except (
+        UnidentifiedImageError,
+        Image.DecompressionBombError,
+        OSError,
+        ValueError,
+        # Once Ultralytics is loaded it replaces Image.open: for a file
+        # Pillow cannot identify, it tries to import the optional HEIC
+        # plugin (pi_heif). That plugin is not installed, so the import
+        # error means the same thing: not a JPEG or PNG.
+        ImportError,
+    ):
         raise ApiError(400, "invalid_image", INVALID_IMAGE_MESSAGE) from None
 
     try:

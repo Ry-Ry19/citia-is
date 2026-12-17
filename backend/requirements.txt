@@ -5,8 +5,8 @@
 #   - Two important indirect packages are pinned in constraints.txt.
 #   - All other indirect packages are left to pip.
 #
-# Ultralytics is added once the trained weights are available (it is
-# imported only when a model is loaded, so the API runs without it).
+# Ultralytics is imported only when a model is loaded, so the API still
+# runs (without AI) if the weights file is missing.
 # Alembic is not used: migrations are reviewed SQL files applied by hand
 # (see backend/migrations/).
 -c constraints.txt
@@ -22,3 +22,7 @@ psycopg-pool==3.3.3
 PyJWT[crypto]==2.15.1
 # Stores report photos in Supabase Storage through its S3 protocol.
 boto3==1.43.117
+# Runs the trained YOLOv8n-cls model. MUST match the version the model
+# was trained with (read from the weights file: 8.4.220). Change it only
+# together with a retrained model.
+ultralytics==8.4.220

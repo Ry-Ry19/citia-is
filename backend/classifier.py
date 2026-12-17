@@ -26,6 +26,7 @@
 
 import hashlib
 import math
+import os
 import threading
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -115,6 +116,12 @@ class YoloClassifier:
 
 
 def import_yolo() -> YoloFactory:
+    # Ultralytics would otherwise pip-install missing extras and check the
+    # internet for updates while the server runs. The API must never
+    # install software by itself, so both are switched off before import.
+    # (setdefault: an explicit value in the environment still wins.)
+    os.environ.setdefault("YOLO_AUTOINSTALL", "false")
+    os.environ.setdefault("YOLO_OFFLINE", "true")
     try:
         # Imported here, not at the top of the file, so the API can start
         # (and report "not ready") before the AI packages are installed.
