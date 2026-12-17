@@ -41,6 +41,7 @@ import { useEffect, useRef } from "react";
 import type { PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import { cn } from "@/lib/utils";
 import type { StaticImageData } from "next/image";
 import {
   BookOpen,
@@ -58,7 +59,8 @@ import type { LucideIcon } from "lucide-react";
 // Next.js can work out their size and build a small blurred preview
 // for each one. The preview is what the visitor sees for the moment it
 // takes the real picture to arrive, instead of an empty panel.
-import fieldPhoto from "@/public/assets/images/field-documentation.jpg";
+import identifyPhoto from "@/public/assets/images/identify-tree.jpg";
+import reportPhoto from "@/public/assets/images/report-sighting.png";
 import canopyPhoto from "@/public/assets/images/mahogany-forest.jpg";
 
 /**
@@ -81,6 +83,9 @@ interface CommunityFeature {
   /** The photograph, when the plate has one. */
   image?: StaticImageData;
   alt?: string;
+  /** Which part of the picture stays in view when it is cropped
+   *  (a Tailwind object-position class). Centre when omitted. */
+  imagePosition?: string;
   /** Caption that slides up over the photograph on hover. */
   caption?: string;
   /** For a plate with no photograph yet: which picture belongs here. */
@@ -102,7 +107,9 @@ const communityFeatures: CommunityFeature[] = [
       "Take or upload a leaf photo to check whether it may be Mahogany.",
     href: "/identify",
     action: "Identify a Tree",
-    awaiting: "Someone photographing a leaf with a phone",
+    image: identifyPhoto,
+    alt: "A person under a roadside tree, holding up a phone to photograph its leaves.",
+    caption: "Photographing leaves for identification",
     mark: "scan",
     span: "lg:col-span-5 lg:row-span-2",
     // The lead plate fills the two rows it spans, so its picture takes
@@ -117,9 +124,11 @@ const communityFeatures: CommunityFeature[] = [
       "Share a photo and location to help document Mahogany sightings in your community.",
     href: "/report",
     action: "Report a Sighting",
-    image: fieldPhoto,
-    alt: "Two people measuring and documenting a large tree in a forest.",
-    caption: "Documenting a tree on site",
+    image: reportPhoto,
+    alt: "The CITIA-IS Report a Sighting form, with a tree photo added and the area and landmark filled in.",
+    caption: "The Report a Sighting form",
+    // A screenshot: keep its top (the page heading and the photo step) in view.
+    imagePosition: "object-top",
     mark: "ping",
     span: "lg:col-span-7",
     photoClass: "relative isolate h-[260px] overflow-hidden",
@@ -242,7 +251,10 @@ export function FeaturesStrip() {
                           fill
                           sizes={feature.sizes}
                           placeholder="blur"
-                          className="scale-[1.05] object-cover transition-transform duration-700 ease-out group-hover:scale-[1.1]"
+                          className={cn(
+                            "scale-[1.05] object-cover transition-transform duration-700 ease-out group-hover:scale-[1.1]",
+                            feature.imagePosition
+                          )}
                         />
                       </div>
                     </div>
