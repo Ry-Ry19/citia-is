@@ -61,12 +61,37 @@ function problemFor(status: number): ApiProblem {
 
 /** The API's own short message for an error, when it sent one. */
 async function apiMessage(response: Response): Promise<string | undefined> {
+  return (await apiError(response)).message;
+}
+
+/** The API's error code and message (`{ error: { code, message } }`). */
+async function apiError(response: Response): Promise<{ code?: string; message?: string }> {
   try {
-    const body = (await response.json()) as { error?: { message?: unknown } };
-    return typeof body.error?.message === "string" ? body.error.message : undefined;
+    const body = (await response.json()) as { error?: { code?: unknown; message?: unknown } };
+    return {
+      code: typeof body.error?.code === "string" ? body.error.code : undefined,
+      message: typeof body.error?.message === "string" ? body.error.message : undefined,
+    };
   } catch {
-    return undefined;
+    return {};
   }
+}
+
+/**
+ * The reply to a write (a review or a recommendation) that failed.
+ *
+ * SAVED BUT NOT RELOADED: the API answers 503 with a code ending in
+ * "_saved_reload_failed" when the record WAS saved but the report could
+ * not be read back. That is a success: it is returned as ok with no data,
+ * so the action refreshes the page instead of inviting the staff member
+ * to save the same record a second time.
+ */
+async function writeFailure(
+  response: Response
+): Promise<ApiResult<AdminReportDetail | null>> {
+  const { code, message } = await apiError(response);
+  if (code?.endsWith("_saved_reload_failed")) return { ok: true, data: null };
+  return { ok: false, problem: problemFor(response.status), message };
 }
 
 async function request(
@@ -167,9 +192,7 @@ export async function addReview(
     }),
   });
   if (!response) return { ok: false, problem: "unavailable" };
-  if (!response.ok) {
-    return { ok: false, problem: problemFor(response.status), message: await apiMessage(response) };
-  }
+  if (!response.ok) return writeFailure(response);
   try {
     return { ok: true, data: toAdminReportDetail(await response.json()) };
   } catch {
@@ -201,9 +224,7 @@ export async function addRecommendation(
     }),
   });
   if (!response) return { ok: false, problem: "unavailable" };
-  if (!response.ok) {
-    return { ok: false, problem: problemFor(response.status), message: await apiMessage(response) };
-  }
+  if (!response.ok) return writeFailure(response);
   try {
     return { ok: true, data: toAdminReportDetail(await response.json()) };
   } catch {

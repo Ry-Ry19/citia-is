@@ -300,6 +300,16 @@ sequenceDiagram
 Recording a Management Recommendation follows the same path, using
 `POST …/recommendations`.
 
+> **Note on the recommendation list.** A comment in the first migration
+> (`backend/migrations/0001_citia_initial_schema.sql`) says no screen would
+> write to `sighting_recommendations` until CENRO Iligan City confirmed the
+> list. In Stage 17 the project owner approved a recording screen for staff
+> before that confirmation. The safeguards: only the four approved
+> recommendation keys (`rec-mah-01` to `rec-mah-04`) and four statuses can
+> be saved, only on verified reports, and the page labels the list "Draft
+> list, pending CENRO confirmation". The migration is left as it was
+> applied. When CENRO confirms the list, the draft label is removed.
+
 ---
 
 ## 6. Security design

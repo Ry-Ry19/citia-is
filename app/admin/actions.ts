@@ -281,6 +281,11 @@ export async function recordRecommendation(
     return { error: "Say why the recommendation is withdrawn." };
   }
   if (notes.length > 2000) return { error: "The notes are too long." };
+  // Repeating the current status with nothing new adds an empty record.
+  // A repeat WITH a note is allowed (for example a progress update).
+  if (status === String(formData.get("currentStatus") ?? "") && !notes) {
+    return { error: "This is already the current status. Add a note or choose another status." };
+  }
 
   const result = await addRecommendation(session.accessToken, reference, {
     key,

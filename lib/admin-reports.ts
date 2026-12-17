@@ -101,14 +101,23 @@ export const RECOMMENDATION_STATUSES: RecommendationStatus[] = [
   "withdrawn",
 ];
 
-export const RECOMMENDATION_STATUS_LABEL: Record<RecommendationStatus, string> = {
+/**
+ * A status as READ BACK from the API. "unknown" covers a value this
+ * website does not know (for example one added to the database later): it
+ * is shown as "Unknown status", never passed off as a real status. Staff
+ * can only RECORD one of RECOMMENDATION_STATUSES.
+ */
+export type RecordedRecommendationStatus = RecommendationStatus | "unknown";
+
+export const RECOMMENDATION_STATUS_LABEL: Record<RecordedRecommendationStatus, string> = {
   proposed: "Proposed",
   in_progress: "In progress",
   completed: "Completed",
   withdrawn: "Withdrawn",
+  unknown: "Unknown status",
 };
 
-export function recommendationStatusVariant(status: RecommendationStatus) {
+export function recommendationStatusVariant(status: RecordedRecommendationStatus) {
   if (status === "completed") return "success" as const;
   if (status === "in_progress") return "warning" as const;
   if (status === "withdrawn") return "destructive" as const;
@@ -118,16 +127,16 @@ export function recommendationStatusVariant(status: RecommendationStatus) {
 export interface RecommendationEntry {
   key: string;
   title: string;
-  status: RecommendationStatus;
+  status: RecordedRecommendationStatus;
   notes: string | null;
   recordedAt: string;
   recorderName: string;
 }
 
-function recommendationStatus(value: unknown): RecommendationStatus {
+function recommendationStatus(value: unknown): RecordedRecommendationStatus {
   return RECOMMENDATION_STATUSES.includes(value as RecommendationStatus)
     ? (value as RecommendationStatus)
-    : "proposed";
+    : "unknown";
 }
 
 /** One report in full, for the review page. */

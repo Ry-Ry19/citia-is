@@ -125,6 +125,21 @@ def test_invalid_records_are_refused_before_the_database(staff, body):
     assert database.records == []
 
 
+def test_the_notes_limit_counts_the_trimmed_text(staff):
+    # 2000 characters plus surrounding spaces is accepted: the spaces are
+    # trimmed first, and only the trimmed text is saved.
+    client, database, _ = staff(RecommendingDatabase())
+
+    response = client.post(
+        PATH,
+        json={"recommendation_key": "rec-mah-01", "status": "proposed", "notes": "  " + "x" * 2000 + "  "},
+        headers=SIGNED_IN,
+    )
+
+    assert response.status_code == 201
+    assert database.records[0].notes == "x" * 2000
+
+
 def test_a_withdrawal_with_a_reason_is_saved(staff):
     client, database, _ = staff(RecommendingDatabase())
 

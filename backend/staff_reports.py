@@ -67,13 +67,16 @@ class ReviewRequest(BaseModel):
     rejection_reason: str | None = Field(default=None, max_length=1000)
     staff_notes: str | None = Field(default=None, max_length=2000)
 
-    @field_validator("rejection_reason", "staff_notes")
+    @field_validator("rejection_reason", "staff_notes", mode="before")
     @classmethod
-    def blank_means_not_given(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        value = value.strip()
-        return value or None
+    def blank_means_not_given(cls, value: object) -> object:
+        # mode="before": spaces are trimmed BEFORE the max_length check,
+        # so the limit applies to what is actually saved (the database
+        # stores the trimmed text). A non-string is left for Pydantic to
+        # refuse with its normal message.
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     @model_validator(mode="after")
     def reason_matches_decision(self) -> "ReviewRequest":
@@ -97,13 +100,16 @@ class RecommendationRequest(BaseModel):
     status: RecommendationStatus
     notes: str | None = Field(default=None, max_length=2000)
 
-    @field_validator("notes")
+    @field_validator("notes", mode="before")
     @classmethod
-    def blank_means_not_given(cls, value: str | None) -> str | None:
-        if value is None:
-            return None
-        value = value.strip()
-        return value or None
+    def blank_means_not_given(cls, value: object) -> object:
+        # mode="before": spaces are trimmed BEFORE the max_length check,
+        # so the limit applies to what is actually saved (the database
+        # stores the trimmed text). A non-string is left for Pydantic to
+        # refuse with its normal message.
+        if isinstance(value, str):
+            return value.strip() or None
+        return value
 
     @model_validator(mode="after")
     def withdrawal_needs_a_note(self) -> "RecommendationRequest":

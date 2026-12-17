@@ -669,6 +669,22 @@ def test_invalid_decisions_are_refused_before_the_database(staff, body):
     assert database.reviews == []
 
 
+def test_the_review_notes_limit_counts_the_trimmed_text(staff):
+    # Surrounding spaces are trimmed before the length checks (1000 and 2000).
+    client, database, _ = staff(ReviewingDatabase())
+
+    response = client.post(
+        REVIEW_PATH,
+        json={"decision": "rejected", "rejection_reason": " " + "x" * 1000 + " ", "staff_notes": "y" * 2000 + "\n"},
+        headers=SIGNED_IN,
+    )
+
+    assert response.status_code == 201
+    [saved] = database.reviews
+    assert saved.rejection_reason == "x" * 1000
+    assert saved.staff_notes == "y" * 2000
+
+
 def test_validation_errors_never_repeat_the_notes(staff):
     client, _, _ = staff(ReviewingDatabase())
     private = "Reporter lives at 12 Example Street " + "x" * 2000

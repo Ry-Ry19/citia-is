@@ -30,18 +30,35 @@ import {
   recommendationStatusVariant,
   type RecommendationEntry,
   type RecommendationStatus,
+  type RecordedRecommendationStatus,
 } from "@/lib/admin-reports";
 import { SPECIES_CATALOG, type ManagementRecommendationItem } from "@/lib/species-data";
 
 const MAHOGANY_RECOMMENDATIONS: ManagementRecommendationItem[] =
   SPECIES_CATALOG.find((species) => species.id === "sp-mahogany")?.managementRecommendations ?? [];
 
-/** The status offered first in the form: the usual next step. */
-function nextStatus(current: RecommendationStatus | null): RecommendationStatus {
+/**
+ * The status offered first in the form: the usual next step. After a final
+ * status (Completed, Withdrawn) or one this website does not know, there is
+ * no usual next step, so nothing is pre-selected and staff must choose;
+ * this stops a click on "Record status" from silently repeating the
+ * current status.
+ */
+function nextStatus(current: RecordedRecommendationStatus | null): RecommendationStatus | "" {
   if (current === null) return "proposed";
   if (current === "proposed") return "in_progress";
   if (current === "in_progress") return "completed";
-  return current;
+  return "";
+}
+
+/**
+ * The title as it was SAVED with the record (title_snapshot), shown only
+ * when it differs from today's title, so the record stays truthful if the
+ * wording of a recommendation is changed later.
+ */
+function SavedTitle({ entry, item }: { entry: RecommendationEntry; item: ManagementRecommendationItem }) {
+  if (!entry.title || entry.title === item.title) return null;
+  return <span className="text-muted-foreground"> · recorded as &ldquo;{entry.title}&rdquo;</span>;
 }
 
 export function ReportRecommendations({
@@ -136,6 +153,7 @@ function RecommendationCard({
         <div className="mt-3 border-l-2 border-border pl-3 text-sm">
           <p className="text-muted-foreground">
             {current.recorderName} · {current.recordedAt}
+            <SavedTitle entry={current} item={item} />
           </p>
           {current.notes && <p className="mt-0.5 text-foreground">{current.notes}</p>}
         </div>
@@ -154,6 +172,7 @@ function RecommendationCard({
                   <span className="text-muted-foreground">
                     · {entry.recorderName} · {entry.recordedAt}
                   </span>
+                  <SavedTitle entry={entry} item={item} />
                 </p>
                 {entry.notes && <p className="text-muted-foreground">{entry.notes}</p>}
               </li>
@@ -172,14 +191,19 @@ function RecommendationCard({
         >
           <input type="hidden" name="reference" value={reference} />
           <input type="hidden" name="key" value={item.id} />
+          <input type="hidden" name="currentStatus" value={current?.status ?? ""} />
           <div className="grid gap-3 sm:grid-cols-[11rem_minmax(0,1fr)]">
             <label className="block space-y-1.5 text-sm font-semibold text-foreground">
               Status
               <select
                 name="status"
+                required
                 defaultValue={nextStatus(current?.status ?? null)}
                 className="focus-ring block h-10 w-full rounded-md border border-input bg-card px-3 text-sm font-normal text-foreground"
               >
+                <option value="" disabled>
+                  Choose a status
+                </option>
                 {RECOMMENDATION_STATUSES.map((status) => (
                   <option key={status} value={status}>
                     {RECOMMENDATION_STATUS_LABEL[status]}
